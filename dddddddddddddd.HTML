@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>滑鼠變色粒子網絡</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden; /* 防止出現捲軸 */
+      background-color: #000;
+      /* 【重要】這行是為了手機：禁止手指滑動時觸發網頁捲動，
+         確保手指是拿來跟粒子互動的 */
+      touch-action: none; 
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+</head>
+<body>
+
+<script>
+let particles = [];
+
+function setup() {
+  // 建立與視窗一樣大的畫布
+  createCanvas(windowWidth, windowHeight);
+  
+  // 使用 HSB 模式
+  colorMode(HSB, 360, 100, 100);
+  
+  initParticles();
+}
+
+function draw() {
+  background(0, 0.1); 
+
+  // --- 處理互動 ---
+  // p5.js 會自動把手機觸控轉換成 mouseX, mouseY
+  let mouseHue = map(mouseX, 0, width, 0, 360);
+  
+  if (mouseX === 0 && mouseY === 0) {
+     mouseHue = 200; // 初始顏色
+  }
+
+  // 為了防止滑鼠移出視窗後粒子發呆，給一個預設中心點
+  let mx = mouseX;
+  let my = mouseY;
+  
+  // 如果是剛開啟網頁，還沒動滑鼠，預設在中心
+  if (mx === 0 && my === 0) {
+     mx = width / 2;
+     my = height / 2;
+  }
+
+  for (let i = 0; i < particles.length; i++) {
+    let p = particles[i];
+    p.update(mx, my);
+    p.show(mouseHue);
+    p.connect(particles.slice(i), mouseHue); 
+  }
+}
+
+// --- 響應式核心：當視窗大小改變時 ---
+function windowResized() {
+  // 1. 重新調整畫布大小
+  resizeCanvas(windowWidth, windowHeight);
+  // 2. 重新計算粒子數量並生成 (不然大螢幕變小螢幕時，粒子會擠在一起)
+  initParticles();
+}
+
+function initParticles() {
+  particles = [];
+  // 根據螢幕面積自動計算粒子數量
+  // 手機螢幕小，粒子就會少一點，效能才好
+  let count = floor(windowWidth * windowHeight / 10000); 
+  count = min(count, 150); // 設定上限，避免大螢幕跑太慢
+
+  for (let i = 0; i < count; i++) {
+    particles.push(new Particle());
+  }
+}
+
+class Particle {
+  constructor() {
+    this.pos = createVector(random(width), random(height));
+    this.vel = p5.Vector.random2D().mult(random(0.5, 2)); 
+    this.size = random(2, 5);
+    this.hueOffset = random(-20, 20); 
+  }
+
+  update(mx, my) {
+    this.pos.add(this.vel);
+
+    // 碰到邊緣反彈
+    if (this.pos.x < 0 || this.pos.x > width) this.vel.x *= -1;
+    if (this.pos.y < 0 || this.pos.y > height) this.vel.y *= -1;
+
+    let mouse = createVector(mx, my);
+    let d = dist(this.pos.x, this.pos.y, mouse.x, mouse.y);
+     
+    // 靠近滑鼠(或手指)時的吸引效果
+    if (d < 250) {
+      let attraction = p5.Vector.sub(mouse, this.pos);
+      attraction.setMag(0.15);
+      this.vel.add(attraction);
+      this.vel.limit(4);
+    }
+  }
+
+  show(baseHue) {
+    noStroke();
+    let finalHue = (baseHue + this.hueOffset + 360) % 360; 
+    fill(finalHue, 80, 100); 
+    circle(this.pos.x, this.pos.y, this.size);
+  }
+
+  connect(others, baseHue) {
+    let mouse = createVector(mouseX, mouseY);
+    // 只有在滑鼠附近的粒子才連線，節省效能
+    if (dist(this.pos.x, this.pos.y, mouse.x, mouse.y) < 200) {
+      others.forEach(other => {
+        let d = dist(this.pos.x, this.pos.y, other.pos.x, other.pos.y);
+        if (d < 100) {
+          let finalHue = (baseHue + this.hueOffset + 360) % 360;
+          let alpha = map(d, 0, 100, 1, 0); 
+           
+          stroke(finalHue, 80, 100, alpha);
+          strokeWeight(1);
+          line(this.pos.x, this.pos.y, other.pos.x, other.pos.y);
+        }
+      });
+    }
+  }
+}
+</script>
+
+</body>
+</html>
